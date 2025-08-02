@@ -1,0 +1,138 @@
+import React, { useEffect, useState } from 'react';
+import { useNotifications } from '../../context/NotificationContext';
+import FollowPopup from './FollowPopup';
+import CommentPopup from './CommentPopup';
+import { useRealTimeNotifications } from '../../hooks/useRealTimeNotifications';
+import { useMutation } from '@apollo/client';
+import { FOLLOW_AND_UNFOLLOW, LIKE_COMMENT, COMMENT_POST } from '../../graphql/mutations';
+
+const NotificationManager = () => {
+  const { newNotifications, removeNotification, clearAllNotifications } = useNotifications();
+  const [displayedNotifications, setDisplayedNotifications] = useState([]);
+  const [followPopup, setFollowPopup] = useState(null);
+  const [commentPopup, setCommentPopup] = useState(null);
+
+  // Initialize real-time notifications
+  useRealTimeNotifications();
+
+  // Mutations for interactive actions
+  const [followUser] = useMutation(FOLLOW_AND_UNFOLLOW);
+  const [likeComment] = useMutation(LIKE_COMMENT);
+  const [commentOnPost] = useMutation(COMMENT_POST);
+
+  // Update displayed notifications when new ones arrive
+  useEffect(() => {
+    console.log('🔔 NotificationManager received notifications:', newNotifications);
+    
+    if (newNotifications.length > 0) {
+      // Get the latest notification
+      const latestNotification = newNotifications[newNotifications.length - 1];
+      
+      console.log('📊 Processing notification:', latestNotification);
+      
+      // Separate different types of notifications for specialized popups
+      const followNotifications = newNotifications.filter(n => n.type === 'follow');
+      const commentNotifications = newNotifications.filter(n => n.type === 'comment');
+
+      // Show follow popup for the latest follow notification
+      if (followNotifications.length > 0) {
+        const latestFollow = followNotifications[followNotifications.length - 1];
+        setFollowPopup(latestFollow);
+      }
+
+      // Show comment popup for the latest comment notification
+      if (commentNotifications.length > 0) {
+        const latestComment = commentNotifications[commentNotifications.length - 1];
+        setCommentPopup(latestComment);
+      }
+    }
+  }, [newNotifications]);
+
+  const handleNotificationClick = (notification) => {
+    // Remove the clicked notification
+    removeNotification(notification.id);
+    setDisplayedNotifications(prev => prev.filter(n => n.id !== notification.id));
+  };
+
+  const handleClose = (notificationId) => {
+    if (notificationId) {
+      // Close specific notification
+      removeNotification(notificationId);
+      setDisplayedNotifications(prev => prev.filter(n => n.id !== notificationId));
+    } else {
+      // Close all notifications
+      clearAllNotifications();
+      setDisplayedNotifications([]);
+    }
+  };
+
+
+
+  // Handler for follow back action
+  const handleFollowBack = async (userId) => {
+    try {
+      await followUser({
+        variables: { id: userId }
+      });
+      console.log('✅ Successfully followed back user:', userId);
+    } catch (error) {
+      console.error('❌ Error following back user:', error);
+      throw error;
+    }
+  };
+
+  // Handler for liking a comment
+  const handleLikeComment = async (commentId) => {
+    try {
+      await likeComment({
+        variables: { commentId }
+      });
+      console.log('✅ Successfully liked comment:', commentId);
+    } catch (error) {
+      console.error('❌ Error liking comment:', error);
+      throw error;
+    }
+  };
+
+  // Handler for replying to a comment
+  const handleReplyToComment = async (postId, replyText) => {
+    try {
+      await commentOnPost({
+        variables: { 
+          postId, 
+          text: replyText 
+        }
+      });
+      console.log('✅ Successfully replied to comment');
+    } catch (error) {
+      console.error('❌ Error replying to comment:', error);
+      throw error;
+    }
+  };
+
+  // Render notification popups (Instagram popup removed)
+  return (
+    <>
+      {/* Follow popup (if needed) */}
+      {followPopup && (
+        <FollowPopup
+          notification={followPopup}
+          onClose={() => setFollowPopup(null)}
+          onFollowBack={handleFollowBack}
+        />
+      )}
+      
+      {/* Comment popup (if needed) */}
+      {commentPopup && (
+        <CommentPopup
+          notification={commentPopup}
+          onClose={() => setCommentPopup(null)}
+          onLike={handleLikeComment}
+          onReply={handleReplyToComment}
+        />
+      )}
+    </>
+  );
+};
+
+export default NotificationManager;
